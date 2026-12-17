@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block body_attributes %} class="app-page" data-view="{{ show }}"{% endblock %}
+{% block body %}
+<header class="top">
+  <p class="mark">Steward</p>
+  {% include "_laptop.html" %}
+  <form class="signout" method="post" action="/logout">{% if multi_user %}<span class="who">{{ user.label }}</span>{% endif %}<button class="quiet" type="submit">Sign out</button></form>
+</header>
+<main class="app">
+  <nav class="list" id="list-column" aria-label="Items">
+    {% include "_list.html" %}
+    {% if push_key %}
+    <div class="push" id="push" data-key="{{ push_key }}" hidden>
+      {{ icon("bell") }}<span class="push-state" role="status"></span>
+      <button class="quiet" type="button" hidden></button>
+    </div>
+    {% endif %}
+    <p class="keys" aria-label="Keyboard shortcuts"><span><kbd>J</kbd><kbd>K</kbd>Next, previous</span><span><kbd>Enter</kbd>Open</span><span><kbd>Esc</kbd>Back</span></p>
+  </nav>
+  <section class="pane" aria-label="Selected item">
+    <a class="back" href="/"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>All items</a>
+    <div id="detail">{% include "_item.html" %}</div>
+  </section>
+</main>
+{% endblock %}

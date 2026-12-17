@@ -1,0 +1,86 @@
+# The personal part of a steward setup. Copy it to ~/.config/steward/work.toml (or pass --profile <path>)
+# and fill it in. It stays outside the repository; the leak scan refuses commits that contain its names,
+# addresses, ids, hosts and tenants.
+
+private_words = ["Example Customer", "Jane Colleague"]
+
+[steward]
+id = "work"
+label = "Work"
+inbox_url = "wss://steward.example.com/api/ws"
+token_file = "~/.config/steward/work.token"
+check_interval_minutes = 5
+max_presses = 2
+max_work = 1
+
+[tools]
+m365_enabled = true                             # set false if you do not use Outlook/Teams via m365-cli
+snow_instance = "servicenow.example.com"        # leave empty if you do not use ServiceNow
+snow = "~/.local/bin/snow"
+snow_config = "~/.config/snow/example.toml"
+runner = "copilot"
+work_runner = "copilot"
+
+[owner]
+name = "Ann Example"
+short_name = "Ann"
+address = "ann.example@example.com"
+teams_id = "8:orgid:00000000-0000-0000-0000-000000000000"
+time_zone = "Europe/Prague"
+
+[brain]
+path = "~/brain"
+skip_projects = ["old-thesis"]
+
+[github]
+host = "github.com"
+login = "ann-example"
+
+[mail]
+skip = ['\bother-team-product\b']
+automated_domains = ["github.com", "service-now.com"]
+
+# Optional: a shared mailbox you answer for. Leave the whole table out if you have none.
+[mailbox]
+name = "Support"
+label = "Example Support"
+senders = ["Example Support"]
+answered_by = ["Example Support", "Jane Colleague"]
+skill = "support-reply"
+people_domain = "example.com"
+enterprise = "example"
+org = "example-org"
+
+[alerts]
+senders = ["azure-noreply@microsoft.com", "alerting-noreply@google.com"]
+
+[alerts.channels."[Product] - alerts"]
+product = "Product"
+page = "projects/product.md"
+
+[requests]
+acknowledgement = ""
+
+[requests.chats]
+"c:AAAAAAA" = "Team / General"
+
+[hours]
+start = 08:00:00
+evening = 18:00:00
+last_run = 18:55:00
+
+[pim.tenants.work]
+kind = "groups"
+subscription = "sub-example-prod"
+domain = "example.onmicrosoft.com"
+account = "adm.ann.example@example.onmicrosoft.com"
+prefix = "grp-"
+pim_suffix = "-pim"
+access_suffix = "-access"
+audit = true
+
+[[pim.morning]]
+group = "grp-example-reader-pim"
+tenant = "work"
+hours = 8
+reason = "Daily operations: alert investigations"

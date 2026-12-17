@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Steward: sign in{% endblock %}
+{% block body %}
+<main class="login">
+  <h1>Steward</h1>
+  <form method="post" action="/login">
+    <label for="username">Username</label>
+    <input id="username" name="username" type="text" value="{{ username or '' }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    {% if failed %}<p class="error">That username or password is not right.</p>{% endif %}
+    {% if busy %}<p class="error">Another sign-in is being checked. Try again in a few seconds.</p>{% endif %}
+    <button type="submit">Sign in</button>
+  </form>
+</main>
+{% endblock %}

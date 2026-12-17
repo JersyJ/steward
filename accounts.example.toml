@@ -1,0 +1,18 @@
+# Server accounts for the Steward inbox (mount read-only from a Kubernetes SealedSecret).
+# Generate hashes with:
+#   steward hash-password
+#   steward make-token
+#
+# Never commit real password hashes or token hashes into a public repository; seal them first.
+
+[users.ann]
+label = "Ann"
+password_hash = "scrypt$32768$8$1$REPLACE_SALT$REPLACE_KEY"
+
+[users.ann.stewards.work]
+label = "Work"
+token_hash = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+[users.ann.stewards.personal]
+label = "Personal"
+token_hash = "sha256:1111111111111111111111111111111111111111111111111111111111111111"

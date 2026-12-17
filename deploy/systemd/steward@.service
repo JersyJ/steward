@@ -1,0 +1,15 @@
+[Unit]
+Description=Steward daemon (%i): watch scheduler, planning, WebSocket sync and button presses
+
+[Service]
+Type=simple
+WorkingDirectory=%h/steward
+ExecStart=%h/.local/bin/uv run --project %h/steward steward --profile %h/.config/steward/%i.toml run
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=2
+KillMode=mixed
+TimeoutStopSec=15min
+
+[Install]
+WantedBy=default.target

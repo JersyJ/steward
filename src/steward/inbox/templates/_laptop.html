@@ -1,0 +1,6 @@
+{% from "_icons.html" import icon %}
+<div class="stewards-status" id="laptop"{% if oob %} hx-swap-oob="true"{% endif %}>
+{% for pill in pills %}
+  <p class="laptop {{ pill.state }}"><span class="dot" aria-hidden="true"></span><span class="long">{% if multi_steward %}{{ pill.label }}{% else %}Laptop{% endif %}</span><b>{{ pill.text }}</b>{% if pill.check %}<span class="check{% if pill.check.late %} late{% endif %}">{{ icon("clock") }}{{ pill.check.text }}{% if pill.check.late %}<span class="vh">, late</span>{% endif %}</span>{% endif %}</p>
+{% endfor %}
+</div>

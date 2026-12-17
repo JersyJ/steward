@@ -1,0 +1,198 @@
+{% from "_icons.html" import icon, source_icon %}
+{% macro press_form(view, class="act") %}<form class="{{ class }}" method="post" action="/press" hx-post="/press" hx-target="#item" hx-swap="outerHTML" hx-sync="#list-column:queue all">
+<input type="hidden" name="steward" value="{{ view.steward_slug }}"><input type="hidden" name="item_id" value="{{ view.item.id }}">{{ caller() }}</form>{% endmacro %}
+{% macro plan_line(action, index, live, outcome=None) %}
+{% set look = line_look(action) %}
+{% set where = look.system ~ (" · " ~ look.target if look.target else "") ~ (" (" ~ look.label ~ ")" if look.label else "") %}
+{% set sends = action.kind in text_kinds %}
+{% set md = action.kind in markdown_kinds %}
+<div class="yact"{% if live %} data-line data-yes="{{ look.yes }}" data-what="{{ look.verb }} · {{ where }}"{% endif %}>
+  {% if live %}<input type="hidden" name="line" value="{{ index }}" form="yes-form">{% endif %}
+  <p class="dl line">{{ icon(look.icon) }}<span class="txt"><span class="verb">{{ look.verb }}</span><span class="sys">{{ look.system }}</span>{% if look.target %}<span class="sep"> · </span><code class="tgt">{{ look.target }}</code>{% endif %}{% if look.label %}<span class="lbl"> named {{ look.label }} by the steward</span>{% endif %}{% if look.detail %}<span class="sep"> · </span><span class="det">{{ look.detail }}</span>{% endif %}</span>{% if outcome %}<span class="out o-{{ outcome.value }}">{{ outcome.label }}</span>{% endif %}</p>
+  {% if not sends %}
+  {% if live %}<input type="hidden" name="text" value="" form="yes-form">{% endif %}
+  {% else %}
+  <div class="dwrap">
+    <div class="draft">
+      <span class="dfmt">{{ "Markdown" if md else "Plain text" }}</span>
+      {% if action.text %}<div class="dbody {{ 'md' if md else 'plain' }}">{% if md %}{{ action.text | markdown }}{% else %}{{ action.text }}{% endif %}</div>{% else %}<p class="nodraft">No text yet.</p>{% endif %}
+      {% if live %}<div class="dmine" hidden></div>{% endif %}
+    </div>
+    {% if live %}
+    <div class="ed" hidden>
+      <label for="text-{{ index }}">Text for {{ where }}, as {{ "Markdown" if md else "plain text" }}. Yes sends it as written.</label>
+      <textarea class="field" id="text-{{ index }}" name="text" form="yes-form" rows="8" maxlength="{{ text_limit }}">
+{{ action.text }}</textarea>
+      <div class="edrow"><button class="btn sm" type="button" data-save>Save<kbd>Ctrl Enter</kbd></button><button class="tool" type="button" data-cancel>Cancel<kbd>Esc</kbd></button></div>
+    </div>
+    {% endif %}
+    <div class="dtools">
+      <button type="button" class="fold" aria-expanded="false" hidden><span>Show all</span>{{ icon("chev") }}</button>
+      {% if live %}<button type="button" class="tool" data-edit>{{ icon("pen") }}Edit</button><label class="tool keep-toggle"><input type="checkbox" data-keep checked>Include</label><span class="mine" hidden>{{ icon("pen") }}Edited by you</span>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}
+{% if view %}
+{% set item = view.item %}
+{% set plan = view.plan %}
+{% set live = plan and not view.busy and not view.revising and not view.yes_ran %}
+{% set why = "" if view.busy else view.yes_why %}
+<article class="item s-{{ view.group }}" id="item" data-item-id="{{ view.key }}" data-version="{{ view.version }}" hx-get="/item?steward={{ view.steward_slug | urlencode }}&id={{ item.id | urlencode }}" hx-trigger="{% if view.waiting %}every {{ busy_refresh }}s, {% endif %}{{ reload_event }}" hx-target="this" hx-swap="outerHTML" hx-sync="#detail:drop">
+  <header class="ihead">
+    <div class="hold"><span class="num">{{ item.number }}</span></div>
+    <div class="ih">
+      <p class="meta"><span class="src">{{ source_icon(item.group) }}{{ item.group }}</span>{% if multi_steward %}<span class="steward-tag">{{ view.steward_label }}</span>{% endif %}{% if item.received %}<span class="time">{{ item.received }}</span>{% endif %}</p>
+      <h1>{{ item.title }}</h1>
+      {% if view.badge %}<p class="badge{% if view.failed %} fail{% endif %}">{{ view.badge }}</p>{% endif %}
+    </div>
+  </header>
+  <div class="ibody">
+    <div class="decide">
+      <dl class="facts">
+        {% if plan %}
+        {% if view.alert and item.facts %}
+        <dt>Alert posts</dt>
+        <dd>{% for fact in item.facts %}<blockquote class="quote">{{ fact }}</blockquote>{% endfor %}</dd>
+        {% endif %}
+        {% if plan.about %}
+        <dt>Summary</dt>
+        <dd class="about md">{{ plan.about | markdown }}</dd>
+        {% endif %}
+        <dt>On Yes</dt>
+        <dd>
+          {% if view.revising %}
+          <div class="revising" role="status">{{ icon("spin", "spin") }}<div><p class="rv-h">Steward is revising the plan from your note</p>{% if view.press_note %}<p class="rev-note">{{ view.press_note }}</p>{% endif %}<p class="rv-s">Nothing is sent. The revised plan comes back here, and Yes runs it.</p></div></div>
+          {% endif %}
+          <div class="onyes{% if view.revising %} stale{% endif %}">
+            {% if view.revising %}
+            <p class="stale-h">Current plan. The revised plan replaces it.</p>
+            {% elif plan.revised_from %}
+            <div class="rev">
+              <p class="rev-h">{{ icon("pen") }}<span>Revised from your note</span></p>
+              <p class="rev-note"><span class="vh">Your note: </span>{{ plan.revised_from }}</p>
+            </div>
+            {% endif %}
+            {% for action in plan.actions %}{{ plan_line(action, loop.index0, live, view.outcomes[loop.index0] if view.outcomes else None) }}{% endfor %}
+            {% if not plan.actions %}<p class="noplan">The steward proposes no action.</p>{% endif %}
+          </div>
+          {% if not view.waiting and "instruct" in view.actions %}
+          {% set ask = "Tell the steward what to look at" if view.alert else "Tell the steward what to do" %}
+          <div class="composer">
+            <div class="presets" role="group" aria-label="Quick notes to the steward">
+              {% if "investigate" in view.actions %}{% call press_form(view) %}<button class="pre" type="submit" name="action" value="investigate" data-key="i">{{ icon("search") }}Investigate<kbd>I</kbd></button>{% endcall %}{% endif %}
+              {% for preset in (alert_presets if view.alert else presets) %}<button class="pre" type="button" data-preset="{{ preset.text }}">{{ preset.label }}</button>{% endfor %}
+              <button class="pre own" type="button" data-key="a">{{ icon("pen") }}Write your own<kbd>A</kbd></button>
+            </div>
+            {% call press_form(view, "fieldrow") %}
+              <label class="vh" for="note">{{ ask }}</label>
+              <textarea class="field" id="note" name="note" rows="1" maxlength="{{ note_limit }}" required enterkeyhint="send" autocomplete="off" placeholder="{{ ask }}…" aria-describedby="note-hint"></textarea>
+              <button class="btn go" type="submit" name="action" value="instruct">{{ "Investigate again" if view.alert else "Revise plan" }}</button>
+            {% endcall %}
+            <p class="hint" id="note-hint" hidden>{% if view.alert %}Goes to the steward, which runs the read-only investigation again with your note. The new report replaces the one shown; nothing is sent.{% else %}Goes to the steward, which drafts a revised plan. Nothing is sent before your Yes.{% endif %}</p>
+          </div>
+          {% endif %}
+        </dd>
+        {% else %}
+        {% if view.request and item.facts %}
+        <dt>Your request</dt>
+        <dd><blockquote class="quote">{{ item.facts[0] }}</blockquote></dd>
+        {% elif item.facts %}
+        <dt>Messages</dt>
+        <dd>{% for fact in item.facts %}<blockquote class="quote">{{ fact }}</blockquote>{% endfor %}</dd>
+        {% endif %}
+        <dt>On Yes</dt>
+        <dd class="about quiet-text">{% if item.working %}The steward is working on your request. Its summary comes back here as a reply to your message, and Yes posts it.{% elif view.request and item.work_result %}{{ item.work_result }}{% elif view.plan_coming %}The steward is making a plan for this item.{% else %}The steward makes no plan for this kind of item.{% endif %}</dd>
+        {% endif %}
+      </dl>
+      <div class="actions{% if plan %} with-yes{% endif %}">
+        {% if plan %}
+        <form class="act" id="yes-form" method="post" action="/press" hx-post="/press" hx-target="#item" hx-swap="outerHTML" hx-sync="#list-column:queue all">
+          <input type="hidden" name="steward" value="{{ view.steward_slug }}">
+          <input type="hidden" name="item_id" value="{{ item.id }}">
+          <input type="hidden" name="plan_id" value="{{ plan.plan_id }}">
+          <button class="btn yes" type="submit" name="action" value="yes" data-key="y"{% if not live or why %} disabled{% endif %}>{{ icon("yes") }}<span class="label">{{ view.yes_label }}</span><kbd>Y</kbd></button>
+        </form>
+        {% elif "investigate" in view.actions %}
+        {% call press_form(view) %}<button class="btn" type="submit" name="action" value="investigate" data-key="i"{% if view.busy %} disabled{% endif %}>{{ icon("search") }}Investigate<kbd>I</kbd></button>{% endcall %}
+        {% endif %}
+        {% if "snooze" in view.actions %}
+        {% if view.waiting %}
+        <button class="btn" type="button" disabled>{{ icon("clock") }}Snooze</button>
+        {% else %}
+        <details class="snz">
+          <summary class="btn" data-key="s">{{ icon("clock") }}Snooze<kbd>S</kbd></summary>
+          <form class="menu" method="post" action="/press" hx-post="/press" hx-target="#item" hx-swap="outerHTML" hx-sync="#list-column:queue all">
+            <p class="menu-h">Snooze for</p>
+            <input type="hidden" name="steward" value="{{ view.steward_slug }}">
+            <input type="hidden" name="item_id" value="{{ item.id }}">
+            <input type="hidden" name="action" value="snooze">
+            {% for span, label in snooze_spans.items() %}
+            <button type="submit" name="span" value="{{ span }}"><kbd>{{ loop.index }}</kbd>{{ label }}</button>
+            {% endfor %}
+          </form>
+        </details>
+        {% endif %}
+        {% endif %}
+        {% if "ignore" in view.actions %}
+        {% call press_form(view) %}<button class="btn" type="submit" name="action" value="ignore" data-key="e"{% if view.waiting %} disabled{% endif %}>{{ icon("ignore") }}Ignore<kbd>E</kbd></button>{% endcall %}
+        {% endif %}
+        {% if item.continue_command %}
+        <button class="btn copy" type="button" data-copy="{{ item.continue_command }}" data-key="c" title="{{ item.continue_command }}" aria-label="Copy the Continue command">{{ icon("copy") }}<span class="label">Copy</span><kbd>C</kbd></button>
+        <a class="btn open" href="steward://continue?steward={{ view.steward_slug | urlencode }}&item={{ item.id | urlencode }}" data-key="o" title="Open this item's session in a terminal (needs the steward URL handler on this computer)" aria-label="Open this item's session in a terminal">{{ icon("terminal") }}<span class="label">Terminal</span><kbd>O</kbd></a>
+        {% endif %}
+      </div>
+      {% if plan %}<p class="why" id="why"{% if not why %} hidden{% endif %}>{{ icon("info") }}<span>{{ why }}</span></p>{% endif %}
+      {% if refused %}<p class="status failed" role="alert"><span>{{ refused }}</span></p>{% endif %}
+      {% if item.working and not view.busy %}
+      <p class="status running" role="status">{{ icon("spin", "spin") }}<span>Work run running on the laptop. Copy Continue opens its session.</span></p>
+      {% endif %}
+      {% if view.status %}
+      <p class="status {{ view.press_state }}" role="status">{% if view.busy %}{{ icon("spin", "spin") }}{% endif %}<span>{{ view.status }}</span></p>
+      {% endif %}
+    </div>
+    {% if view.panels %}
+    <aside class="details" aria-label="Details">
+      <div class="tabs" role="tablist" aria-label="Details">
+        {% for panel in view.panels %}
+        <button class="tab" type="button" role="tab" id="tab-{{ panel.key }}" aria-controls="panel-{{ panel.key }}" aria-selected="false" tabindex="{{ 0 if loop.first else -1 }}">{{ panel.heading }}{% if panel.count %}<span class="c">{{ panel.count }}</span>{% endif %}{% if panel.key == "investigation" %}<span class="newtag" data-seen="{{ item.id }}|{{ view.press_id }}">new</span>{% endif %}{{ icon("chev") }}</button>
+        {% endfor %}
+      </div>
+      {% for panel in view.panels %}
+      <section class="panel" role="tabpanel" id="panel-{{ panel.key }}" aria-labelledby="tab-{{ panel.key }}" data-panel="{{ panel.key }}" hidden>
+        {% if panel.key == "note" %}
+        <h2>Steward's note</h2>
+        <div class="md">{{ plan.note | markdown }}</div>
+        {% elif panel.key == "messages" %}
+        <h2>Messages <span class="by">{{ icon("quote") }}{% if view.request %}Your request first, then what other people wrote before it{% else %}What Steward Watch saw, written by other people{% endif %}</span></h2>
+        {% for fact in item.facts %}<blockquote class="quote">{{ fact }}</blockquote>{% endfor %}
+        {% elif panel.key == "investigation" %}
+        <h2>Investigation <span class="by">Read-only run</span><span class="newtag" data-seen="{{ item.id }}|{{ view.press_id }}">new</span></h2>
+        <div class="md">{{ view.investigation | markdown }}</div>
+        {% elif panel.key == "work" %}
+        <h2>Work run <span class="by">Claude Code session for your request</span></h2>
+        <div class="md">{{ item.work_result | markdown }}</div>
+        {% else %}
+        <h2>Refs</h2>
+        <ul class="refs">
+          {% for ref in item.refs %}<li>{% if ref.startswith("https://") %}<a href="{{ ref }}" rel="noopener noreferrer" target="_blank">{{ ref }}</a>{% else %}<code>{{ ref }}</code>{% endif %}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </section>
+      {% endfor %}
+    </aside>
+    {% endif %}
+  </div>
+</article>
+{% else %}
+<article class="item gone" id="item">
+  {% if missing %}
+  <h1>This item is not open any more</h1>
+  <p>The laptop no longer has it open, for example after Ignore or Snooze.</p>
+  {% else %}
+  <h1>Nothing needs you</h1>
+  <p>Pick an item from the list to see it here.</p>
+  {% endif %}
+</article>
+{% endif %}

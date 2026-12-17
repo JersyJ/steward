@@ -1,0 +1,66 @@
+[project]
+name = "steward"
+version = "0.1.0"
+description = "Steward inbox: Steward Watch items with Investigate, Reply, Ignore, Snooze and Continue, on desktop and phone."
+authors = [
+    { name = "Dominik Lichnovsky" }
+]
+requires-python = "==3.14.*"
+dependencies = [
+    "pydantic-settings>=2.9.1",
+    "websockets>=15.0",
+]
+
+[project.optional-dependencies]
+pim = [
+    "httpx2>=2.18.1",
+]
+
+[project.scripts]
+steward = "steward.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+    "ty>=1.4.0",
+]
+inbox = [
+    "fastapi>=0.128.0",
+    "itsdangerous>=2.2.0",
+    "jinja2>=3.1.6",
+    "python-multipart>=0.0.20",
+    "pywebpush>=2.5.0",
+    "uvicorn>=0.34.0",
+]
+
+[tool.uv]
+default-groups = ["dev", "inbox"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "RUF", "PTH", "RET", "C4", "PIE", "PL", "D"]
+ignore = ["PLR0913", "PLR0917", "PLR2004", "PLC0415", "B008", "D100", "D105", "D203", "D213"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: runs a real model call with the signed-in CLIs (deselected by default)"]
+addopts = "-m 'not live'"
+filterwarnings = [
+    "ignore:You should not use the 'timeout' argument with the TestClient",
+]

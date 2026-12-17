@@ -1,0 +1,10 @@
+{% from "_icons.html" import source_icon %}
+{% set link = "/?steward=" ~ (view.steward_slug | urlencode) ~ "&item=" ~ (view.item.id | urlencode) %}
+<a class="row s-{{ view.group }}" href="{{ link }}" hx-get="/item?steward={{ view.steward_slug | urlencode }}&id={{ view.item.id | urlencode }}" hx-target="#detail" hx-swap="innerHTML" hx-push-url="{{ link }}" hx-sync="#detail:replace" data-id="{{ view.key }}" data-version="{{ view.version }}"{% if view.key == selected %} aria-current="true"{% endif %}>
+  <span class="hold"><span class="num">{{ view.item.number }}</span></span>
+  <span class="rb">
+    <span class="r1"><span class="src">{{ source_icon(view.item.group) }}{{ view.item.group }}</span>{% if multi_steward %}<span class="steward-tag">{{ view.steward_label }}</span>{% endif %}{% if view.item.received %}<span class="time">{{ view.item.received }}</span>{% endif %}</span>
+    <span class="ttl">{{ view.item.title }}</span>
+    {% if view.badge %}<span class="badge{% if view.failed %} fail{% endif %}">{{ view.badge }}</span>{% endif %}
+  </span>
+</a>

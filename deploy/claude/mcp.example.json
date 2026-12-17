@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "m365": {
+      "type": "stdio",
+      "command": "/home/you/m365-cli/.venv/bin/m365",
+      "args": ["mcp"],
+      "env": {}
+    },
+    "snow": {
+      "type": "stdio",
+      "command": "/home/you/snow/.venv/bin/snow",
+      "args": ["--config", "/home/you/snow/example.toml", "mcp"],
+      "env": {}
+    },
+    "azure-devops": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@azure-devops/mcp", "example-org", "-d", "core", "work", "work-items", "search"],
+      "env": {}
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{% from "_icons.html" import icon %}
+{% set list_url = "/list" ~ ("?filter=" ~ (steward_filter | urlencode) if steward_filter else "") %}
+<div id="list"{% if oob %} hx-swap-oob="true"{% endif %} hx-get="{{ list_url }}" hx-trigger="every {{ refresh }}s, focus from:window" hx-swap="outerHTML" hx-sync="#list-column:drop">
+  {% if multi_steward %}
+  <div class="steward-filter" role="navigation" aria-label="Filter by steward">
+    <a class="tf{% if not steward_filter %} active{% endif %}" href="/" hx-get="/list" hx-target="#list" hx-swap="outerHTML" hx-push-url="/">All</a>
+    {% for pill in pills %}
+    <a class="tf{% if steward_filter == pill.slug %} active{% endif %}" href="/?filter={{ pill.slug | urlencode }}" hx-get="/list?filter={{ pill.slug | urlencode }}" hx-target="#list" hx-swap="outerHTML" hx-push-url="/?filter={{ pill.slug | urlencode }}"><span class="dot {{ pill.state }}" aria-hidden="true"></span>{{ pill.label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if never_synced %}
+  <p class="notice">No steward has connected yet.</p>
+  {% elif offline_pills %}
+  {% for pill in offline_pills %}
+  <p class="notice">{% if multi_steward %}{{ pill.label }} has{% else %}The laptop has{% endif %} been offline for {{ pill.offline_minutes }} min. A press waits up to {{ press_minutes }} min for it.</p>
+  {% endfor %}
+  {% endif %}
+  {% if notices %}
+  <section class="notes" aria-labelledby="notes-h">
+    <h2 class="vh" id="notes-h">Steward Watch notices</h2>
+    <ul class="nlist">
+      {% for notice in notices %}
+      <li class="nt k-{{ notice.kind.value }}">
+        <p class="nh"><span class="nk">{{ notice.kind.label }}</span>{% if multi_steward %}<span class="steward-tag">{{ notice.steward_label }}</span>{% endif %}{% if notice.received %}<span class="time">{{ notice.received }}</span>{% endif %}</p>
+        <p class="nx">{{ notice.text }}</p>
+        <form class="nt-f" method="post" action="/notices/dismiss" hx-post="/notices/dismiss" hx-target="#list" hx-swap="outerHTML" hx-sync="#list-column:queue all"><input type="hidden" name="notice_id" value="{{ notice.token }}"><button class="nt-x" type="submit" title="Dismiss" aria-label="Dismiss this {{ notice.kind.label | lower }} notice">{{ icon("x") }}</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if notices | length > 1 %}
+    <form class="nall" method="post" action="/notices/dismiss" hx-post="/notices/dismiss" hx-target="#list" hx-swap="outerHTML" hx-sync="#list-column:queue all">{% for notice in notices %}<input type="hidden" name="notice_id" value="{{ notice.token }}">{% endfor %}<button class="tool" type="submit">{{ icon("x") }}Dismiss all</button></form>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% for group in groups %}
+  <section class="group g-{{ group.group }}" aria-labelledby="group-{{ group.group }}">
+    <h2 class="gh" id="group-{{ group.group }}"><span class="sw" aria-hidden="true"></span>{{ group.label }}<span class="n">{{ group.views | length }}</span></h2>
+    {% if group.views %}
+    <ul class="rows">
+      {% for view in group.views %}<li>{% include "_row.html" %}</li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="none">{{ group.empty }}</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>

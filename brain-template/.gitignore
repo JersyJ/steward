@@ -1,0 +1,7 @@
+# Keep only text extracts of source documents; binaries stay local.
+raw/**
+!raw/**/
+!raw/**/*.txt
+!raw/**/*.md
+__pycache__/
+*.pyc
