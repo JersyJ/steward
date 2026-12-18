@@ -10,7 +10,7 @@ Steward watches your work tools (Outlook, Teams, ServiceNow, GitHub, cloud alert
 
 ## Demo
 
-![Steward inbox demo: approving a multi-action plan and revising another with a note to the steward](./docs/demo.gif)
+https://github.com/user-attachments/assets/708396c7-8b6b-416d-9b74-f1fdf9ac180f
 
 *Anonymized walkthrough: Steward checks Teams, ServiceNow, and GitHub Enterprise (`gh api`) to propose ready-to-send plans. Item `#1` posts to a ticket and replies in Teams with one tap; item `#2` (SSH host key verification) is revised from a quick note before replying.*
 
