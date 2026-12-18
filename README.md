@@ -82,6 +82,19 @@ flowchart LR
 
 ---
 
+## Local knowledge base (`~/brain`)
+
+Steward plans and answers using a local, plain-Markdown git repository (`~/brain`, no remote) seeded from [brain-template/](./brain-template) via `steward brain init ~/brain` — no vector database, just an index (`index.md`) and lean pages read on demand:
+
+- **Identity (`assistant/CLAUDE.md`)** — short standing rules linked into both `~/.claude/CLAUDE.md` and `~/.copilot/copilot-instructions.md` by `steward setup`.
+- **Knowledge (`index.md`, `projects/`, `systems/`)** — concise facts about your systems, repos, and workflows, with sources and refresh notes kept separately in `.notes.md`.
+- **Skills (`skills/`)** — reusable procedures (support replies, alert investigations, onboarding) symlinked into both Claude Code and Copilot CLI.
+- **Lessons (`lessons.md`)** — corrections you have given assistants more than once, shared across sessions.
+
+To keep it current, `steward brain consolidate` digests recent Copilot CLI, VS Code Copilot, and Claude Code sessions plus `inbox/` notes and proposes edits on a `consolidate/…` branch for you to review before merging to `main`. You can also search past prompts with `steward brain history` and inventory local repositories with `steward brain repos`.
+
+---
+
 ## Quick start
 
 **Prerequisites:** Python 3.14, `uv`, and either `copilot` or `claude`. All work-tool integrations are optional per profile (`m365`, `gh`, `snow`, `pim`, `az`, `gcloud`).
@@ -120,6 +133,7 @@ For multi-owner inbox server deployment (Kubernetes/k3s, Tailscale sharing, Web 
 | [docs/architecture.md](./docs/architecture.md) | End-to-end sequence flow, data & storage map, `WSS /api/ws` protocol, safety model, known limits |
 | [docs/deployment.md](./docs/deployment.md) | Multi-steward laptop setup, inbox server (k3s/Argo CD/Tailscale), Web Push VAPID, `steward://` handlers |
 | [docs/reference.md](./docs/reference.md) | Full CLI commands and `STEWARD_*` / `STEWARD_INBOX_*` environment variable reference |
+| [brain-template/MAINTAINING.md](./brain-template/MAINTAINING.md) | `~/brain` architecture, four-layer design, and consolidation rules |
 | [PRODUCT.md](./PRODUCT.md) | Product principles, UX design, and capabilities |
 
 ---
