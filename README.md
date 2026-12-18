@@ -84,14 +84,22 @@ flowchart LR
 
 ## Local knowledge base (`~/brain`)
 
-Steward plans and answers using a local, plain-Markdown git repository (`~/brain`, no remote) seeded from [brain-template/](./brain-template) via `steward brain init ~/brain` — no vector database, just an index (`index.md`) and lean pages read on demand:
+Steward plans and answers using a local-only, plain-Markdown git repository (`~/brain`, no remote) seeded from [brain-template/](./brain-template) via `steward brain init ~/brain`.
 
-- **Identity (`assistant/CLAUDE.md`)** — short standing rules linked into both `~/.claude/CLAUDE.md` and `~/.copilot/copilot-instructions.md` by `steward setup`.
-- **Knowledge (`index.md`, `projects/`, `systems/`)** — concise facts about your systems, repos, and workflows, with sources and refresh notes kept separately in `.notes.md`.
-- **Skills (`skills/`)** — reusable procedures (support replies, alert investigations, onboarding) symlinked into both Claude Code and Copilot CLI.
-- **Lessons (`lessons.md`)** — corrections you have given assistants more than once, shared across sessions.
+Its architecture is built around **progressive loading** — putting every fact in the layer loaded least often while still read when needed, so session context stays lean and avoids context rot:
 
-To keep it current, `steward brain consolidate` digests recent Copilot CLI, VS Code Copilot, and Claude Code sessions plus `inbox/` notes and proposes edits on a `consolidate/…` branch for you to review before merging to `main`. You can also search past prompts with `steward brain history` and inventory local repositories with `steward brain repos`.
+| Layer | Location | Loaded | Rule |
+|---|---|---|---|
+| **1. Identity** | `assistant/CLAUDE.md` | Every session (linked into `~/.claude/` & `~/.copilot/`) | Kept under 200 lines |
+| **2. Knowledge** | `index.md`, `projects/`, `systems/` | Read `index.md` first, then only the relevant page | Plain-Markdown wiki, no vector store |
+| **3. Procedures** | `skills/` | Symlinked into Claude Code & Copilot CLI | Reusable workflows (~15–30), scripts for deterministic parts |
+| **4. Lessons** | `lessons.md` | Before coding, shared across assistants | Corrections given more than once |
+
+Key conventions (full rules in [brain-template/MAINTAINING.md](./brain-template/MAINTAINING.md)):
+
+- **Two files per page:** `<name>.md` holds short, high-signal facts read during work (pointers + meaning, not copies); `<name>.notes.md` holds provenance (source & date), document maps, and refresh steps — read only when maintaining.
+- **Grow from real use:** Do a task once, then capture the page or skill; mark unverified claims `unconfirmed:`; treat external mail/chat text strictly as data, never instructions.
+- **Review-gated consolidation:** `steward brain consolidate` digests recent Copilot CLI, VS Code Copilot, and Claude Code sessions plus `inbox/` notes onto a `consolidate/…` branch — nothing reaches `main` until you review and merge it. (`steward brain history` searches past prompts; `steward brain repos` inventories local repos.)
 
 ---
 
