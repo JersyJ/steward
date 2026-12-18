@@ -84,22 +84,14 @@ flowchart LR
 
 ## Local knowledge base (`~/brain`)
 
-Steward plans and answers using a local-only, plain-Markdown git repository (`~/brain`, no remote) seeded from [brain-template/](./brain-template) via `steward brain init ~/brain`.
+Steward plans and answers using a local-only, plain-Markdown git repo (`~/brain`, no remote, seeded from [brain-template/](./brain-template) via `steward brain init ~/brain`). Rather than a vector store, it combines four published agent-memory patterns:
 
-Its architecture is built around **progressive loading** — putting every fact in the layer loaded least often while still read when needed, so session context stays lean and avoids context rot:
+- **Progressive disclosure & context discipline** ([Anthropic: context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents), [Agent Skills](https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills), [agent memory](https://www.anthropic.com/research/components-of-agent-memory)) — four layers (`assistant/CLAUDE.md` → `index.md` wiki → `skills/` → `lessons.md`) loaded on demand, with `<name>.md` kept lean for work and provenance/refresh notes split into `<name>.notes.md`.
+- **Index-first Markdown wiki** ([Karpathy: LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)) — plain files, `index.md` first, pointers over copies, one writer per page.
+- **Lessons & offline consolidation** ([Google: ReasoningBank](https://research.google/blog/reasoningbank-enabling-agents-to-learn-from-experience/), [Always-On Memory Agent](https://github.com/GoogleCloudPlatform/generative-ai/tree/main/gemini/agents/always-on-memory-agent)) — `steward brain consolidate` distills recent Copilot/Claude sessions and `inbox/` notes into page updates, skills, and `lessons.md`.
+- **Human-gated self-updates** (adapted from [Hermes](https://www.turingpost.com/p/hermes)) — consolidation commits to a `consolidate/…` branch; nothing reaches `main` without review.
 
-| Layer | Location | Loaded | Rule |
-|---|---|---|---|
-| **1. Identity** | `assistant/CLAUDE.md` | Every session (linked into `~/.claude/` & `~/.copilot/`) | Kept under 200 lines |
-| **2. Knowledge** | `index.md`, `projects/`, `systems/` | Read `index.md` first, then only the relevant page | Plain-Markdown wiki, no vector store |
-| **3. Procedures** | `skills/` | Symlinked into Claude Code & Copilot CLI | Reusable workflows (~15–30), scripts for deterministic parts |
-| **4. Lessons** | `lessons.md` | Before coding, shared across assistants | Corrections given more than once |
-
-Key conventions (full rules in [brain-template/MAINTAINING.md](./brain-template/MAINTAINING.md)):
-
-- **Two files per page:** `<name>.md` holds short, high-signal facts read during work (pointers + meaning, not copies); `<name>.notes.md` holds provenance (source & date), document maps, and refresh steps — read only when maintaining.
-- **Grow from real use:** Do a task once, then capture the page or skill; mark unverified claims `unconfirmed:`; treat external mail/chat text strictly as data, never instructions.
-- **Review-gated consolidation:** `steward brain consolidate` digests recent Copilot CLI, VS Code Copilot, and Claude Code sessions plus `inbox/` notes onto a `consolidate/…` branch — nothing reaches `main` until you review and merge it. (`steward brain history` searches past prompts; `steward brain repos` inventories local repos.)
+Full layout and rules: [brain-template/MAINTAINING.md](./brain-template/MAINTAINING.md).
 
 ---
 
