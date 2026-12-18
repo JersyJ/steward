@@ -8,9 +8,15 @@ Steward watches your work tools (Outlook, Teams, ServiceNow, GitHub, cloud alert
 
 ---
 
-## Architecture
+## Demo
 
-### System overview
+https://github.com/user-attachments/assets/708396c7-8b6b-416d-9b74-f1fdf9ac180f
+
+*Anonymized walkthrough: Steward checks Teams, ServiceNow, and GitHub Enterprise (`gh api`) to propose ready-to-send plans. Item `#1` posts to a ticket and replies in Teams with one tap; item `#2` (SSH host key verification) is revised from a quick note before replying.*
+
+---
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -28,7 +34,7 @@ flowchart LR
         Daemon["steward --profile ... run<br/>(async daemon)"]
         Watch["steward watch<br/>(isolated subprocess)"]
         LocalDB[("steward.db<br/>SQLite WAL (0600)")]
-        WorkDir["work/&lt;ref&gt;/<br/>(Claude workdirs)"]
+        WorkDir["work/&lt;ref&gt;/<br/>(work run dirs)"]
 
         Profile -.-> Daemon
         Brain -.-> Daemon
@@ -67,59 +73,43 @@ flowchart LR
     Push --> Browser
 ```
 
-### End-to-end item flow
+### Safety at a glance
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant W as steward watch (subprocess)
-    participant DB as Local steward.db (WAL)
-    participant D as steward run (daemon)
-    participant S as Inbox Server (FastAPI)
-    participant U as Phone / Desktop
+- **Read-only planning:** Planners run without send/draft/shell/file tools; prompts go over `stdin` and untrusted external text is delimited in `<<<UNTRUSTED>>>` blocks.
+- **Probe-gated CLIs:** No model run starts unless the exact installed CLI version and config fingerprint passed `steward probe`.
+- **At-most-once, verified sends:** Every **Yes** line is destination-checked against the item's own chat, mail, or ticket and recorded in `steward.db` (`yes_runs`) before sending.
+- **Zero message text on server PVC:** Only login sessions and Web Push subscriptions are persisted on the server; open items live in ephemeral `mirror.db` and rebuild on reconnect.
 
-    D->>W: Spawn check (profile [hours] schedule)
-    W->>DB: Single-TX commit (items, seen_keys, notices, heartbeat)
-    W-->>D: Exit 0
-    D->>S: items.sync (delta over WSS)
-    D->>D: Background read-only Copilot/Claude planner (<= 8 items)
-    D->>DB: Store plan
-    D->>S: item.upsert (plan attached)
-    S-->>U: Encrypted Web Push ("Steward (Work): 1 new · #7 · ...")
-    U->>S: POST /press (Yes, optional edited text)
-    S->>D: press.dispatch (instant over WSS)
-    D->>DB: Record yes_runs(plan_id PK) + sent_log pre-marker
-    D->>D: Send via m365 / snow (destination verified)
-    D->>DB: Update outcomes + outbox
-    D->>S: press.result + item.upsert
-    S->>D: ack (press_ids)
-    D->>DB: Clear outbox
-```
+---
 
-### Data & storage map
+## Local knowledge base (`~/brain`)
 
-| Store | Location | Contents | Backed up? | Leaves laptop? |
-|---|---|---|---|---|
-| **Profile & token** | `~/.config/steward/<id>.toml`, `<id>.token` (`0600`) | Owner info, watched chats/mailboxes/alerts, schedule, inbox WSS URL, bearer token | Local only | Token sent only to your inbox server |
-| **Knowledge base** | `~/brain` (local git, no remote) | Notes, product pages, skills, lessons, assistant instructions | Local only | Only as context inside model prompts |
-| **Local state DB** | `~/.local/state/steward/<id>/steward.db` (`0600`, WAL) | Watch cursors/sources/items/answers/notices/`watch_lease`, plans, `yes_runs`, `work_runs`, sessions, `sent_log`, `model_runs`, `probes`, `outbox` | Local only | Open items, plans & notices mirror to inbox |
-| **Work folders** | `~/.local/state/steward/<id>/work/<ref>/` | Working directories for `@ai` and alert Claude Code runs (pruned after 30 days) | Local only | Only branches/draft PRs pushed by work runs |
-| **CLI sessions** | `~/.claude/`, `~/.copilot/` | Interactive & resumed CLI session transcripts | Local only | No |
-| **Server durable DB** | `STEWARD_INBOX_STATE_DB` (`/data/state.db`) | Per-user `user_sessions` and Web Push `subscriptions` — **zero message text** | **Yes** (PVC) | Off laptop |
-| **Server mirror DB** | `STEWARD_INBOX_MIRROR_DB` (`/tmp/steward-mirror.db`) | Live `steward_status`, `items`, `presses`, `notices`, `announced`, `awaiting` keyed by `steward_id` | **No** (ephemeral) | Rebuilt automatically on WS `hello` |
+Steward plans and answers using a local-only, plain-Markdown git repo (`~/brain`, no remote, seeded from [brain-template/](./brain-template) via `steward brain init ~/brain`). Facts live in the layer loaded least often while still read when needed:
+
+| Layer | Location | Loaded | Rule |
+|---|---|---|---|
+| **1. Identity** | `assistant/CLAUDE.md` | Every session (`~/.claude/` & `~/.copilot/`) | Under 200 lines |
+| **2. Knowledge** | `index.md`, `projects/`, `systems/` | `index.md` first, then the relevant page | Lean `<name>.md` for work; provenance in `<name>.notes.md` |
+| **3. Procedures** | `skills/` | Symlinked into Claude Code & Copilot CLI | Reusable workflows, scripts for deterministic parts |
+| **4. Lessons** | `lessons.md` | Before coding, shared across assistants | Corrections given more than once |
+
+Built on four agent-memory patterns (no vector store; full rules in [brain-template/MAINTAINING.md](./brain-template/MAINTAINING.md)):
+
+- **Progressive disclosure & context discipline** ([Anthropic: context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents), [Agent Skills](https://www.anthropic.com/engineering/equipping-agents-for-the-real-world-with-agent-skills), [agent memory](https://www.anthropic.com/research/components-of-agent-memory)) — smallest set of high-signal tokens, two-file page split, one writer per page.
+- **Index-first Markdown wiki** ([Karpathy: LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)) — plain files, pointers over copies, grown from real use.
+- **Lessons & offline consolidation** ([Google: ReasoningBank](https://research.google/blog/reasoningbank-enabling-agents-to-learn-from-experience/), [Always-On Memory Agent](https://github.com/GoogleCloudPlatform/generative-ai/tree/main/gemini/agents/always-on-memory-agent)) — `steward brain consolidate` distills recent sessions and `inbox/` notes into updates.
+- **Human-gated self-updates** (adapted from [Hermes](https://www.turingpost.com/p/hermes)) — consolidation commits to a `consolidate/…` branch; nothing reaches `main` without review.
 
 ---
 
 ## Quick start
 
-### 1. Laptop setup
-
-**Prerequisites:** Python 3.14, `uv`, and either `copilot` or `claude`. All work-tool integrations are optional and configured per profile: `m365` (`[tools].m365_enabled`), `gh` (`[github].login`), `snow` (`[tools].snow_instance`), `pim` (`uv sync --extra pim`), `az`, and `gcloud`. Sign in to the CLIs you enable once.
+**Prerequisites:** Python 3.14, `uv`, and either `copilot` or `claude`. All work-tool integrations are optional per profile (`m365`, `gh`, `snow`, `pim`, `az`, `gcloud`).
 
 ```sh
 # 1. Clone to ~/steward (systemd template runs from %h/steward) and install dependencies
 git clone https://github.com/JersyJ/steward.git ~/steward
-cd ~/steward && uv sync           # add `--extra pim` if you use `steward pim` / `steward morning` PIM activation
+cd ~/steward && uv sync           # add `--extra pim` if you use `steward pim` / `steward morning`
 
 # 2. Create a profile and a bearer token
 mkdir -p ~/.config/steward
@@ -134,156 +124,24 @@ uv run steward --profile ~/.config/steward/work.toml brain init ~/brain
 # 4. Link brain skills/agents into Claude & Copilot and enable steward@work.service
 uv run steward --profile ~/.config/steward/work.toml setup --yes
 
-# 5. Verify everything is wired up
+# 5. Verify everything is wired up and start the daemon
 uv run steward --profile ~/.config/steward/work.toml doctor
-
-# 6. Start the daemon
 systemctl --user start steward@work.service
 ```
 
-To run a second steward on the same laptop (e.g. `personal`), create `~/.config/steward/personal.toml` + `personal.token` with `[steward] id = "personal"` and run `systemctl --user enable --now steward@personal.service`.
-
-Add the interactive ask-rules from `deploy/claude/settings.example.json` to `~/.claude/settings.json` and your MCP servers from `deploy/claude/mcp.example.json` to `~/.claude.json`.
-
-### 2. Inbox server setup (multi-owner, GitOps-ready)
-
-Create `accounts.toml` (see `accounts.example.toml`) with one `[users.<username>]` block per owner and one `[users.<username>.stewards.<slug>]` block per laptop/profile:
-
-```sh
-uv run steward hash-password   # scrypt hash for [users.<id>].password_hash
-uv run steward make-token      # bearer token for laptop + sha256 hash for token_hash
-```
-
-In Kubernetes (e.g. k3s + Argo CD):
-- Mount `accounts.toml` read-only from a `SealedSecret` at `/etc/steward/accounts.toml` (hot-reloaded automatically on file change — no pod restart required when adding users/stewards or rotating hashes).
-- Mount a small backed-up PVC at `/data` (`STEWARD_INBOX_STATE_DB=/data/state.db` — contains zero message text).
-- Mount an `emptyDir` (`medium: Memory`) at `/tmp` (`STEWARD_INBOX_MIRROR_DB=/tmp/steward-mirror.db`).
-- Set `terminationGracePeriodSeconds: 15` (the container runs uvicorn with `--timeout-graceful-shutdown 10`).
-- **Sharing with colleagues over Tailscale:** expose the Steward Service as its own Tailscale node (e.g. via the Tailscale Kubernetes Operator) and share only that node via Tailscale Node Sharing or an ACL grant on TCP 443. Colleagues get isolated username/password logins and zero access to other homelab services.
-
-Optional Web Push (VAPID key pair — set all three `STEWARD_INBOX_VAPID_*` vars or none):
-
-```sh
-uv run python -c 'import base64, sys; from cryptography.hazmat.primitives.asymmetric import ec; from cryptography.hazmat.primitives import serialization as s
-key = ec.generate_private_key(ec.SECP256R1()); b = lambda raw: base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-print("STEWARD_INBOX_VAPID_PUBLIC_KEY=" + b(key.public_key().public_bytes(s.Encoding.X962, s.PublicFormat.UncompressedPoint)))
-print("STEWARD_INBOX_VAPID_PRIVATE_KEY=" + b(key.private_numbers().private_value.to_bytes(32, "big")), file=sys.stderr)'
-```
-
-### 3. Open in terminal (`steward://` URL handler)
-
-Clicking **Terminal** (`O`) opens `steward://continue?steward=<slug>&item=<item_id>` in your login shell:
-- **Windows (WSL):** install `deploy/windows/steward-url.ps1` with `@DISTRO@` and `@STEWARD@` substituted and register the `steward:` URL protocol in HKCU.
-- **Linux desktop:** install a `steward-url.desktop` handler for `x-scheme-handler/steward` running `Exec=<path>/steward open %u` with `Terminal=true`.
+For multi-owner inbox server deployment (Kubernetes/k3s, Tailscale sharing, Web Push VAPID keys) and the `steward://` terminal URL handler, see [docs/deployment.md](./docs/deployment.md).
 
 ---
 
-## Commands
+## Documentation
 
-Every command accepts `-p / --profile <path>` (or `STEWARD_PROFILE`, default `~/.config/steward/profile.toml`).
-
-| Command | Purpose |
+| Doc | Covers |
 |---|---|
-| `steward run [--no-watch]` | Run the unified async daemon (scheduled Watch subprocesses, planning, WebSocket sync, presses, upkeep) |
-| `steward watch [cmd]` | Run one check, or `open`, `find`, `sent`, `answer`, `snooze`, `mute`, `unmute`, `mutes`, `away` |
-| `steward probe [--runner ...] [--mode ...]` | Verify headless CLIs expose only allowed tools and refuse sends; record results in `steward.db` |
-| `steward continue [--steward <slug>] <item_id>` | Resume or start an item's interactive CLI session in your terminal |
-| `steward open <steward://url>` | URL-handler entry point; validates link and execs `steward continue` in your login shell |
-| `steward setup [--yes]` | Link brain identity/skills/agents and `steward@.service`; enable `steward@<id>.service` |
-| `steward doctor` | Read-only check of profile, CLIs, `gh` auth, brain, symlinks, systemd unit and inbox config |
-| `steward morning [--no-pim]` | Load SSH signing key, check `gcloud`, activate morning PIM groups (requires `--extra pim`), check `m365` sign-in |
-| `steward pim status\|list\|activate` | Inspect and activate Microsoft Entra PIM roles defined in the profile (requires `uv sync --extra pim`) |
-| `steward brain init\|consolidate\|history\|repos` | Manage your local `~/brain` knowledge base |
-| `steward leaks [--all-files] [files...]` | Pre-commit / commit-msg scan blocking personal words from your profile |
-| `steward hash-password` / `steward make-token` | Generate scrypt password hashes and steward bearer tokens + `sha256` hashes for `accounts.toml` |
-
----
-
-## Safety model
-
-### Model run modes
-
-| Mode | Used for | Allowed | Blocked |
-|---|---|---|---|
-| **read** | Planner, notes to steward, Investigate | `m365` & `snow` read tools (`snow --read-only`), skills, web fetch to `STEWARD_WEB_DOMAINS` (`docs.github.com`, `learn.microsoft.com`) | All send & draft tools (not loaded), shell, file tools, all other websites |
-| **work** | `@ai` requests, alert investigations | Copilot CLI (`--plugin-dir` external `preToolUse` `steward.workgate` hook + `--deny-tool`) or optional Claude Code (`--permission-mode auto`) inside `work/<ref>/` | All `m365`/`snow` sends, PR merge/ready/workflow dispatch, push to `main`, `tofu`/`terraform` apply, mutating `kubectl`/`helm`/`az`/`gcloud`/`aws` verbs, PIM activation, editing `~/steward`, `steward.db*`, `~/.config`, `~/.claude`, `~/.copilot` |
-
-### Hard invariants
-
-- **Probe gating & stdin prompts:** No model run starts unless the exact installed CLI version and config fingerprint passed `steward probe` in `probes`. If the CLI version changes mid-run or reports any unexpected tool, the output is discarded. Prompts are always passed via `stdin` (never CLI `argv`), keeping private message text out of process listings (`ps` / `/proc`).
-- **Structured CLI parsing:** All `m365` reads (`mail list/read/thread`, `teams digest/read`, `calendar list`) use `--json` so message text cannot spoof headers or delimiters.
-- **At-most-once sends:** `yes_runs(plan_id PK)` is committed to `steward.db` before the first send executes and updated before/after each line; `work_runs(message_ref PK)` is claimed atomically before posting the `@ai` acknowledgement.
-- **Destination allowlisting:** Every `Yes` line must match the stored plan's destination and belong to the item's own chat (`c:`), mail (`m:`), or referenced ticket (`INC…`/`RITM…`).
-- **Loop & injection defense:** All external messages are wrapped in `<<<UNTRUSTED>>>` markers. Teams posts are normalized and recorded in `sent_log` before sending, and `@ai` (including HTML entities, full-width `@`, invisible Unicode, and Markdown tricks) is defused to `@ ai` so the steward can never trigger itself.
-- **Rate limits:** Separate hourly/daily limits stored in `steward.db` (`model_runs`): 30/h & 150/day for planning, 10/h & 40/day for Investigate, notes, alerts, and `@ai` runs.
-
----
-
-## WebSocket protocol (`WSS /api/ws`)
-
-The laptop always opens the connection with `Authorization: Bearer <token>`, 25 s protocol pings / 10 s pong timeout, exponential backoff reconnect, and **last-connection-wins** replacement per `steward_id` on laptop wake.
-
-| Direction | Frame `type` | Purpose |
-|---|---|---|
-| Laptop → Server | `hello` | Full snapshot on every connect/reconnect (`worker_id`, `items`, `notices`, `checked`, `holding`, `results` from `outbox`) |
-| Laptop → Server | `items.sync` | Replaces this steward's open item list (after Watch finishes or Ignore/Snooze completes) |
-| Laptop → Server | `item.upsert` | Updates a single item in place (plan ready, revised plan, work run state) |
-| Laptop → Server | `notices.sync` | Updates upkeep/Watch notices while preserving browser dismissals |
-| Laptop → Server | `press.result` | Reports outcome of a finished press immediately |
-| Server → Laptop | `press.dispatch` | Pushes a queued button press the instant the user clicks it (or right after `hello`) |
-| Server → Laptop | `ack` | Confirms persistence of frames and `press_ids` so the laptop clears `outbox` |
-
-If a steward stays disconnected past `STEWARD_INBOX_OFFLINE_PUSH_MINUTES` during working hours (Mon–Fri 08:00–18:00 in the steward's timezone), the server sends one offline Web Push alert to that steward's owner.
-
----
-
-## Configuration reference
-
-### Laptop (`profile.toml` + `STEWARD_*` env overrides)
-
-Personal and per-steward configuration lives in `~/.config/steward/<id>.toml` (see `profile.example.toml` for every section: `[steward]`, `[tools]`, `[owner]`, `[brain]`, `[github]`, `[mail]`, `[mailbox]`, `[alerts]`, `[requests]`, `[hours]`, `[pim]`). Environment variables override profile/default values:
-
-| Variable | Default |
-|---|---|
-| `STEWARD_PROFILE` | `~/.config/steward/profile.toml` (overridden by `--profile`) |
-| `STEWARD_STATE` | `[steward].state_dir` or `~/.local/state/steward/<steward.id>` |
-| `STEWARD_WORKDIR` | `[brain].path` (`~/brain`) |
-| `STEWARD_RUNNER` | `[tools].runner` or `copilot` (`copilot` \| `claude`) |
-| `STEWARD_WORK_RUNNER` | `[tools].work_runner` or `copilot` (`copilot` \| `claude`) |
-| `SNOW_INSTANCE` / `STEWARD_SNOW_INSTANCE` | `[tools].snow_instance` (optional) |
-| `STEWARD_SNOW`, `STEWARD_SNOW_CONFIG`, `STEWARD_M365` | `~/.local/bin/snow`, none, `~/m365-cli/.venv/bin/m365` |
-| `STEWARD_CLAUDE`, `STEWARD_COPILOT`, `STEWARD_COPILOT_HOME` | `~/.local/bin/claude`, `~/.local/bin/copilot`, `~/.copilot` |
-| `STEWARD_WEB_DOMAINS` | `docs.github.com,learn.microsoft.com` |
-| `STEWARD_TIMEOUT`, `STEWARD_MAX_TURNS` | `600` s, `30` turns |
-| `STEWARD_WORK_TIMEOUT`, `STEWARD_WORK_TURNS` | `3600` s, `200` turns |
-| `STEWARD_RUNS_PER_HOUR`, `STEWARD_RUNS_PER_DAY` | `10`, `40` |
-| `STEWARD_PLANS_PER_HOUR`, `STEWARD_PLANS_PER_DAY` | `30`, `150` |
-| `STEWARD_LOG_LEVEL` | `INFO` |
-
-### Server (`STEWARD_INBOX_*` env vars)
-
-| Variable | Default |
-|---|---|
-| `STEWARD_INBOX_ORIGIN` | **required** (e.g. `https://steward.example.com`) |
-| `STEWARD_INBOX_SESSION_SECRET` | **required** (≥ 32 chars) |
-| `STEWARD_INBOX_ACCOUNTS_FILE` | `/etc/steward/accounts.toml` |
-| `STEWARD_INBOX_STATE_DB` | `/data/state.db` |
-| `STEWARD_INBOX_MIRROR_DB` | `/tmp/steward-mirror.db` |
-| `STEWARD_INBOX_PRESS_LIFETIME` | `600` s |
-| `STEWARD_INBOX_RUN_LIFETIME` | `1200` s |
-| `STEWARD_INBOX_OFFLINE_PUSH_MINUTES` | `15` min (`0` disables offline alerts) |
-| `STEWARD_INBOX_SESSION_DAYS` | `30` days |
-| `STEWARD_INBOX_VAPID_PRIVATE_KEY`, `_PUBLIC_KEY`, `_SUBJECT` | optional (all three or none) |
-
----
-
-## Known limits
-
-- **Work-run sandbox boundary:** Deny rules and `steward.workgate` block known dangerous verbs and sends, but cannot inspect arbitrary scripts or `curl` calls — Claude Code auto mode is the secondary guard; keep branch protection with required reviews on `main`.
-- **Untrusted work folders:** After a work run finishes, `work/<ref>/` may contain untrusted `.git/config`, hooks, or `.claude/` files; inspect them before running git or opening a normal session there.
-- **WSL lifecycle:** The daemon runs only while WSL is active; when WSL stops during working hours, the inbox flags the steward offline and sends a Web Push alert.
-- **Work-mode probe fingerprint:** Covers CLI version and argv/hooks, not changes inside your personal `~/.claude/` settings or plugins.
-- **Bundled multi-sender mailbox items & bare mentions:** A bundled mailbox thread with multiple senders gets no auto-mail action (unclear recipient), and a Teams mention without a `[c:...]` chat ref gets a suggested reply in `note` only.
+| [docs/architecture.md](./docs/architecture.md) | End-to-end sequence flow, data & storage map, `WSS /api/ws` protocol, safety model, known limits |
+| [docs/deployment.md](./docs/deployment.md) | Multi-steward laptop setup, inbox server (k3s/Argo CD/Tailscale), Web Push VAPID, `steward://` handlers |
+| [docs/reference.md](./docs/reference.md) | Full CLI commands and `STEWARD_*` / `STEWARD_INBOX_*` environment variable reference |
+| [brain-template/MAINTAINING.md](./brain-template/MAINTAINING.md) | `~/brain` architecture, four-layer design, and consolidation rules |
+| [PRODUCT.md](./PRODUCT.md) | Product principles, UX design, and capabilities |
 
 ---
 
